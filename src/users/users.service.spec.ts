@@ -1,3 +1,5 @@
+import { ConflictException } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import type { AuthenticatedUser } from "../common/decorators/current-user.decorator";
 import { UsersService } from "./users.service";
 
@@ -67,5 +69,34 @@ describe("UsersService", () => {
         resourceId: "u1",
       }),
     );
+  });
+
+  it("maps a unique violation to 409", async () => {
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockRejectedValue(
+          new Prisma.PrismaClientKnownRequestError("unique", {
+            code: "P2002",
+            clientVersion: "test",
+            meta: { target: ["email"] },
+          }),
+        ),
+      },
+    };
+    const service = new UsersService(prisma as never, audit as never);
+
+    await expect(
+      service.create(
+        {
+          email: "exists@example.local",
+          password: "StrongPass!2026",
+          firstName: "A",
+          lastName: "B",
+          role: "RECEPTION",
+        } as never,
+        admin,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });

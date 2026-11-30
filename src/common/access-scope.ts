@@ -1,11 +1,11 @@
 import { NotFoundException } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
 import { AuditService } from "../audit/audit.service";
 import type { AuthenticatedUser } from "./decorators/current-user.decorator";
 
 export interface AccessScope {
   actor: AuthenticatedUser | null;
   isAdmin: boolean;
+  denyAll: boolean;
   actorId: string | null;
   appointmentOwnerId: string | null;
   purchaseOwnerId: string | null;
@@ -19,15 +19,18 @@ const NOT_FOUND_LABELS = {
   stockMovement: "Stock movement",
 } as const;
 
+const DENY_OWNER_ID = "__deny_all__";
+
 export function getAccessScope(actor?: AuthenticatedUser | null): AccessScope {
   if (!actor) {
     return {
       actor: null,
-      isAdmin: true,
+      isAdmin: false,
+      denyAll: true,
       actorId: null,
-      appointmentOwnerId: null,
-      purchaseOwnerId: null,
-      movementOwnerId: null,
+      appointmentOwnerId: DENY_OWNER_ID,
+      purchaseOwnerId: DENY_OWNER_ID,
+      movementOwnerId: DENY_OWNER_ID,
       hideNotesInAppointmentList: false,
     };
   }
@@ -36,6 +39,7 @@ export function getAccessScope(actor?: AuthenticatedUser | null): AccessScope {
   return {
     actor,
     isAdmin,
+    denyAll: false,
     actorId: actor.sub,
     appointmentOwnerId: isAdmin ? null : actor.sub,
     purchaseOwnerId: isAdmin ? null : actor.sub,
@@ -48,7 +52,10 @@ export function canAccessOwned(
   scope: AccessScope,
   ownerId: string | null | undefined,
 ): boolean {
-  return scope.isAdmin || (!!scope.actorId && ownerId === scope.actorId);
+  return (
+    !scope.denyAll &&
+    (scope.isAdmin || (!!scope.actorId && ownerId === scope.actorId))
+  );
 }
 
 export function omitFields<T extends object>(
@@ -72,7 +79,6 @@ export async function assertOwnedAccess(params: {
   resourceId: string;
   action: string;
   audit: AuditService;
-  tx?: Prisma.TransactionClient;
 }): Promise<void> {
   if (canAccessOwned(params.scope, params.ownerId)) return;
 
@@ -83,7 +89,6 @@ export async function assertOwnedAccess(params: {
     resourceId: params.resourceId,
     outcome: "denied",
     details: { reason: "ownership", ownerId: params.ownerId ?? null },
-    tx: params.tx,
   });
   throw new NotFoundException(`${NOT_FOUND_LABELS[params.resource]} not found`);
 }

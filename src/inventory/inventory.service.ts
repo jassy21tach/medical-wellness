@@ -1,11 +1,13 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 import { Prisma, PurchaseStatus, StockMovementType } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { paginate, parsePagination } from "../common/utils/pagination";
+import { isUniqueViolation } from "../common/prisma-errors";
 import { assertOwnedAccess, getAccessScope } from "../common/access-scope";
 import type { AuthenticatedUser } from "../common/decorators/current-user.decorator";
 import { AuditService } from "../audit/audit.service";
@@ -29,18 +31,25 @@ export class InventoryService {
     });
     if (!category) throw new NotFoundException("Category not found");
 
-    const product = await this.prisma.product.create({
-      data: {
-        sku: dto.sku.trim(),
-        name: dto.name.trim(),
-        categoryId: dto.categoryId,
-        unit: dto.unit?.trim() || "piece",
-        stock: dto.stock ?? 0,
-        minStock: dto.minStock ?? 0,
-        active: dto.active ?? true,
-      },
-      include: { category: true },
-    });
+    const product = await this.prisma.product
+      .create({
+        data: {
+          sku: dto.sku.trim(),
+          name: dto.name.trim(),
+          categoryId: dto.categoryId,
+          unit: dto.unit?.trim() || "piece",
+          stock: dto.stock ?? 0,
+          minStock: dto.minStock ?? 0,
+          active: dto.active ?? true,
+        },
+        include: { category: true },
+      })
+      .catch((error: unknown) => {
+        if (isUniqueViolation(error)) {
+          throw new ConflictException("SKU already exists");
+        }
+        throw error;
+      });
 
     await this.audit.log({
       actor: actor ?? null,
@@ -119,9 +128,16 @@ export class InventoryService {
   }
 
   async createCategory(dto: CreateCategoryDto, actor?: AuthenticatedUser) {
-    const category = await this.prisma.productCategory.create({
-      data: { name: dto.name.trim() },
-    });
+    const category = await this.prisma.productCategory
+      .create({
+        data: { name: dto.name.trim() },
+      })
+      .catch((error: unknown) => {
+        if (isUniqueViolation(error)) {
+          throw new ConflictException("Category already exists");
+        }
+        throw error;
+      });
     await this.audit.log({
       actor: actor ?? null,
       action: "category.create",
@@ -291,8 +307,8 @@ export class InventoryService {
   }
 
   async listPurchases(
-    pageRaw?: string,
-    limitRaw?: string,
+    pageRaw?: string | number,
+    limitRaw?: string | number,
     actor?: AuthenticatedUser,
   ) {
     const { page, limit } = parsePagination(pageRaw, limitRaw);

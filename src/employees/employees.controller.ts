@@ -23,6 +23,7 @@ import {
   type AuthenticatedUser,
 } from "../common/decorators/current-user.decorator";
 import { CreateEmployeeDto } from "./dto/create-employee.dto";
+import { ListEmployeesQueryDto } from "./dto/list-employees-query.dto";
 import { UpdateEmployeeDto } from "./dto/update-employee.dto";
 import { EmployeesService } from "./employees.service";
 
@@ -52,13 +53,8 @@ export class EmployeesController {
   @ApiQuery({ name: "limit", required: false, example: "20" })
   @ApiQuery({ name: "search", required: false, example: "Sara" })
   @ApiQuery({ name: "active", required: false, example: "true" })
-  async list(
-    @Query("page") page?: string,
-    @Query("limit") limit?: string,
-    @Query("search") search?: string,
-    @Query("active") active?: string,
-  ) {
-    return this.employeesService.list(active);
+  async list(@Query() query: ListEmployeesQueryDto) {
+    return this.employeesService.list(query);
   }
 
   @Get(":id")

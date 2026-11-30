@@ -6,6 +6,7 @@ import {
 import * as bcrypt from "bcrypt";
 import { PrismaService } from "../prisma/prisma.service";
 import { paginate, parsePagination } from "../common/utils/pagination";
+import { isUniqueViolation } from "../common/prisma-errors";
 import type { AuthenticatedUser } from "../common/decorators/current-user.decorator";
 import { AuditService } from "../audit/audit.service";
 import { CreateUserDto } from "./dto/create-user.dto";
@@ -34,17 +35,24 @@ export class UsersService {
     const exists = await this.prisma.user.findUnique({ where: { email } });
     if (exists) throw new ConflictException("Email already exists");
     const passwordHash = await bcrypt.hash(dto.password, 12);
-    const user = await this.prisma.user.create({
-      data: {
-        email,
-        passwordHash,
-        firstName: dto.firstName.trim(),
-        lastName: dto.lastName.trim(),
-        role: dto.role,
-        active: dto.active ?? true,
-      },
-      select,
-    });
+    const user = await this.prisma.user
+      .create({
+        data: {
+          email,
+          passwordHash,
+          firstName: dto.firstName.trim(),
+          lastName: dto.lastName.trim(),
+          role: dto.role,
+          active: dto.active ?? true,
+        },
+        select,
+      })
+      .catch((error: unknown) => {
+        if (isUniqueViolation(error)) {
+          throw new ConflictException("Email already exists");
+        }
+        throw error;
+      });
     await this.audit.log({
       actor,
       action: "user.create",

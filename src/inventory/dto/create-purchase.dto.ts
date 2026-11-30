@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { Type } from "class-transformer";
 import {
   IsArray,
   IsEnum,
@@ -8,6 +9,7 @@ import {
   IsOptional,
   IsUUID,
   Min,
+  ValidateNested,
 } from "class-validator";
 import { PurchaseStatus } from "@prisma/client";
 
@@ -43,5 +45,7 @@ export class CreatePurchaseDto {
   @ApiProperty({ type: [CreatePurchaseItemDto] })
   @IsArray()
   @IsNotEmpty()
+  @Type(() => CreatePurchaseItemDto)
+  @ValidateNested({ each: true })
   items!: CreatePurchaseItemDto[];
 }

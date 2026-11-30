@@ -26,6 +26,7 @@ import {
 import { AppointmentsService } from "./appointments.service";
 import { CancelAppointmentDto } from "./dto/cancel-appointment.dto";
 import { CreateAppointmentDto } from "./dto/create-appointment.dto";
+import { ListAppointmentsQueryDto } from "./dto/list-appointments-query.dto";
 import { UpdateAppointmentDto } from "./dto/update-appointment.dto";
 import { AppointmentStatus } from "@prisma/client";
 
@@ -76,24 +77,18 @@ export class AppointmentsController {
   @ApiQuery({ name: "clientId", required: false })
   @ApiQuery({ name: "status", required: false, enum: AppointmentStatus })
   async list(
-    @Query("page") page?: string,
-    @Query("limit") limit?: string,
-    @Query("from") from?: string,
-    @Query("to") to?: string,
-    @Query("employeeId") employeeId?: string,
-    @Query("clientId") clientId?: string,
-    @Query("status") status?: AppointmentStatus,
+    @Query() query: ListAppointmentsQueryDto,
     @CurrentUser() user?: AuthenticatedUser,
   ) {
     return this.appointmentsService.list(
-      page,
-      limit,
+      query.page,
+      query.limit,
       {
-        from,
-        to,
-        employeeId,
-        clientId,
-        status,
+        from: query.from,
+        to: query.to,
+        employeeId: query.employeeId,
+        clientId: query.clientId,
+        status: query.status,
       },
       user,
     );

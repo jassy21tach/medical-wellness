@@ -4,6 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import type { AuthenticatedUser } from "../common/decorators/current-user.decorator";
 import { AuditService } from "../audit/audit.service";
 import { CreateEmployeeDto } from "./dto/create-employee.dto";
+import type { ListEmployeesQueryDto } from "./dto/list-employees-query.dto";
 import { UpdateEmployeeDto } from "./dto/update-employee.dto";
 
 @Injectable()
@@ -32,14 +33,25 @@ export class EmployeesService {
     return employee;
   }
 
-  async list(activeRaw?: string) {
+  async list(query: ListEmployeesQueryDto | string = {}) {
+    const params: ListEmployeesQueryDto =
+      typeof query === "string" ? { active: query } : query;
     const where: Prisma.EmployeeWhereInput = {};
-    if (activeRaw !== undefined && activeRaw !== "") {
-      where.active = activeRaw.toLowerCase() === "true";
+    if (params.active !== undefined) {
+      where.active = params.active.toLowerCase() === "true";
+    }
+    const search = (params.search ?? "").trim();
+    if (search) {
+      where.OR = [
+        { firstName: { contains: search } },
+        { lastName: { contains: search } },
+      ];
     }
     return this.prisma.employee.findMany({
       where,
       orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+      skip: ((params.page ?? 1) - 1) * (params.limit ?? 20),
+      take: params.limit ?? 20,
     });
   }
 

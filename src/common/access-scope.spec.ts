@@ -27,6 +27,7 @@ describe("getAccessScope", () => {
   it("keeps admin unrestricted", () => {
     const scope = getAccessScope(admin);
     expect(scope.isAdmin).toBe(true);
+    expect(scope.denyAll).toBe(false);
     expect(scope.appointmentOwnerId).toBeNull();
     expect(scope.purchaseOwnerId).toBeNull();
     expect(scope.movementOwnerId).toBeNull();
@@ -47,9 +48,12 @@ describe("getAccessScope", () => {
     expect(scope.hideNotesInAppointmentList).toBe(false);
   });
 
-  it("treats a missing actor as an internal privileged caller", () => {
-    expect(getAccessScope().isAdmin).toBe(true);
+  it("denies access when no actor is supplied", () => {
+    expect(getAccessScope().isAdmin).toBe(false);
+    expect(getAccessScope().denyAll).toBe(true);
     expect(getAccessScope(null).actorId).toBeNull();
+    expect(canAccessOwned(getAccessScope(), "other")).toBe(false);
+    expect(getAccessScope().appointmentOwnerId).not.toBeNull();
   });
 });
 
@@ -67,7 +71,7 @@ describe("canAccessOwned", () => {
     expect(canAccessOwned(getAccessScope(reception), "reception-1")).toBe(true);
     expect(canAccessOwned(getAccessScope(reception), "other")).toBe(false);
     expect(canAccessOwned(getAccessScope(admin), "other")).toBe(true);
-    expect(canAccessOwned(getAccessScope(), "other")).toBe(true);
+    expect(canAccessOwned(getAccessScope(), "other")).toBe(false);
   });
 });
 

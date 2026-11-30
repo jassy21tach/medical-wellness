@@ -26,7 +26,7 @@ export class CreateStockMovementDto {
   @ApiPropertyOptional({ example: "Restock from supplier" })
   @IsOptional()
   @IsString()
-  @MaxLength(2000)
+  @MaxLength(191)
   reason?: string;
 
   @ApiPropertyOptional({
@@ -34,6 +34,6 @@ export class CreateStockMovementDto {
   })
   @IsOptional()
   @IsString()
-  @MaxLength(200)
+  @MaxLength(191)
   reference?: string;
 }

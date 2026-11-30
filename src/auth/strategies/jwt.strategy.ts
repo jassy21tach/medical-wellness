@@ -1,8 +1,9 @@
 import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { PassportStrategy } from "@nestjs/passport";
 import type { UserRole } from "@prisma/client";
+import { PassportStrategy } from "@nestjs/passport";
 import { ExtractJwt, Strategy } from "passport-jwt";
+import { PrismaService } from "../../prisma/prisma.service";
 
 export interface JwtPayload {
   sub: string;
@@ -12,7 +13,10 @@ export interface JwtPayload {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(config: ConfigService) {
+  constructor(
+    config: ConfigService,
+    private readonly prisma: PrismaService,
+  ) {
     const secret = config.get<string>("JWT_SECRET");
     if (!secret || secret.length < 16) {
       throw new Error(
@@ -26,10 +30,17 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  validate(payload: JwtPayload): JwtPayload {
-    if (!payload?.sub || !payload?.email || !payload?.role) {
+  async validate(payload: JwtPayload) {
+    if (!payload?.sub) {
       throw new UnauthorizedException("Invalid token");
     }
-    return { sub: payload.sub, email: payload.email, role: payload.role };
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { id: true, email: true, role: true, active: true },
+    });
+    if (!user || !user.active) {
+      throw new UnauthorizedException("Invalid token");
+    }
+    return { sub: user.id, email: user.email, role: user.role };
   }
 }

@@ -1,8 +1,9 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
 import { AppointmentStatus } from "@prisma/client";
 import { IsDateString, IsEnum, IsOptional, IsUUID } from "class-validator";
+import { PaginationQueryDto } from "../../common/dto/pagination-query.dto";
 
-export class ListAppointmentsQueryDto {
+export class ListAppointmentsQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({
     example: "2026-11-10T00:00:00.000Z",
     description:

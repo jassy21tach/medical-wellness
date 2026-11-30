@@ -37,6 +37,27 @@ describe("EmployeesService", () => {
     });
   });
 
+  it("applies search and pagination", async () => {
+    const prisma = {
+      employee: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+    };
+    const service = new EmployeesService(prisma as never, audit);
+    await service.list({ search: "Sara", page: 2, limit: 5 });
+
+    expect(prisma.employee.findMany.mock.calls[0][0]).toMatchObject({
+      where: {
+        OR: [
+          { firstName: { contains: "Sara" } },
+          { lastName: { contains: "Sara" } },
+        ],
+      },
+      skip: 5,
+      take: 5,
+    });
+  });
+
   it("findOne throws when not found", async () => {
     const prisma = {
       employee: { findUnique: jest.fn().mockResolvedValue(null) },

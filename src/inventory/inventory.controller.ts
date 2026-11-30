@@ -30,6 +30,7 @@ import { UpdateProductDto } from "./dto/update-product.dto";
 import { CreateCategoryDto } from "./dto/create-category.dto";
 import { CreateSupplierDto } from "./dto/create-supplier.dto";
 import { CreatePurchaseDto } from "./dto/create-purchase.dto";
+import { ListPurchasesQueryDto } from "./dto/list-purchases-query.dto";
 import { CreateStockMovementDto } from "./dto/create-stock-movement.dto";
 
 @ApiTags("Inventory")
@@ -170,8 +171,11 @@ export class InventoryController {
 
   @Get("purchases")
   @ApiOperation({ summary: "List purchases" })
-  async listPurchases(@CurrentUser() user: AuthenticatedUser) {
-    return this.inventoryService.listPurchases(undefined, undefined, user);
+  async listPurchases(
+    @Query() query: ListPurchasesQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.inventoryService.listPurchases(query.page, query.limit, user);
   }
 
   @Get("purchases/:id")

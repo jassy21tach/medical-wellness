@@ -1,5 +1,9 @@
-import { BadRequestException, NotFoundException } from "@nestjs/common";
-import { PurchaseStatus, StockMovementType } from "@prisma/client";
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from "@nestjs/common";
+import { Prisma, PurchaseStatus, StockMovementType } from "@prisma/client";
 import type { AuthenticatedUser } from "../common/decorators/current-user.decorator";
 import { InventoryService } from "./inventory.service";
 
@@ -10,6 +14,8 @@ type InventoryPrismaMocks = {
     findUnique: jest.Mock;
   };
   stockMovement: { findMany: jest.Mock };
+  productCategory: { findUnique: jest.Mock; create: jest.Mock };
+  product: { create: jest.Mock };
 };
 
 const prismaMocks = (prisma: never): InventoryPrismaMocks =>
@@ -183,5 +189,43 @@ describe("InventoryService", () => {
     expect(prismaAny.stockMovement.findMany.mock.calls[1][0].where).toEqual({
       productId: "p1",
     });
+  });
+
+  it("maps duplicate SKU to 409", async () => {
+    const { prisma } = makePrisma();
+    const prismaAny = prismaMocks(prisma);
+    prismaAny.productCategory.findUnique.mockResolvedValue({ id: "c1" });
+    prismaAny.product.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError("unique", {
+        code: "P2002",
+        clientVersion: "test",
+        meta: { target: ["sku"] },
+      }),
+    );
+    const service = new InventoryService(prisma, audit as never);
+
+    await expect(
+      service.createProduct(
+        { sku: "DUP", name: "Duplicate", categoryId: "c1" } as never,
+        admin,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("maps duplicate category name to 409", async () => {
+    const { prisma } = makePrisma();
+    const prismaAny = prismaMocks(prisma);
+    prismaAny.productCategory.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError("unique", {
+        code: "P2002",
+        clientVersion: "test",
+        meta: { target: ["name"] },
+      }),
+    );
+    const service = new InventoryService(prisma, audit as never);
+
+    await expect(
+      service.createCategory({ name: "Duplicate" } as never, admin),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });

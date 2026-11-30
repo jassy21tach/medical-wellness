@@ -14,11 +14,11 @@ export interface PaginatedResult<T> {
 }
 
 export function parsePagination(
-  pageRaw: string | undefined,
-  limitRaw: string | undefined,
+  pageRaw: string | number | undefined,
+  limitRaw: string | number | undefined,
 ): PaginationQuery {
-  const page = Math.max(1, Number.parseInt(pageRaw ?? "1", 10) || 1);
-  let limit = Number.parseInt(limitRaw ?? "20", 10);
+  const page = Math.max(1, Number(pageRaw ?? 1) || 1);
+  let limit = Number(limitRaw ?? 20);
   if (Number.isNaN(limit) || limit < 1) {
     limit = 20;
   }

@@ -151,8 +151,8 @@ export class AppointmentsService {
   }
 
   async list(
-    pageRaw: string | undefined,
-    limitRaw: string | undefined,
+    pageRaw: string | number | undefined,
+    limitRaw: string | number | undefined,
     query: {
       from?: string;
       to?: string;
@@ -244,19 +244,34 @@ export class AppointmentsService {
     const scope = getAccessScope(actor);
     return this.prisma.$transaction(
       async (tx) => {
-        const existing = await tx.appointment.findUnique({ where: { id } });
-        if (!existing) throw new NotFoundException("Appointment not found");
+        const target = await tx.appointment.findUnique({
+          where: { id },
+          select: { id: true, employeeId: true, createdById: true },
+        });
+        if (!target) throw new NotFoundException("Appointment not found");
 
         await assertOwnedAccess({
           scope,
-          ownerId: existing.createdById,
+          ownerId: target.createdById,
           resource: "appointment",
           resourceId: id,
           action: "appointment.update.denied",
           audit: this.audit,
-          tx,
         });
 
+        const lockIds = Array.from(
+          new Set(
+            [target.employeeId, dto.employeeId].filter(
+              (value): value is string => !!value,
+            ),
+          ),
+        ).sort();
+        for (const lockId of lockIds) {
+          await tx.$queryRaw`SELECT id FROM employees WHERE id = ${lockId} FOR UPDATE`;
+        }
+
+        const existing = await tx.appointment.findUnique({ where: { id } });
+        if (!existing) throw new NotFoundException("Appointment not found");
         if (existing.status === AppointmentStatus.CANCELLED) {
           throw new ConflictException("Cannot update a cancelled appointment");
         }
@@ -268,13 +283,6 @@ export class AppointmentsService {
           : existing.startAt;
         const endAt = dto.endAt ? toDate(dto.endAt, "endAt") : existing.endAt;
         checkRange(startAt, endAt);
-
-        const lockIds = [existing.employeeId, employeeId]
-          .filter((v, i, arr) => arr.indexOf(v) === i)
-          .sort();
-        for (const lockId of lockIds) {
-          await tx.$queryRaw`SELECT id FROM employees WHERE id = ${lockId} FOR UPDATE`;
-        }
 
         if (dto.clientId !== undefined) {
           await checkClient(tx, clientId);
@@ -335,20 +343,25 @@ export class AppointmentsService {
     const scope = getAccessScope(actor);
     return this.prisma.$transaction(
       async (tx) => {
-        const existing = await tx.appointment.findUnique({ where: { id } });
-        if (!existing) throw new NotFoundException("Appointment not found");
+        const target = await tx.appointment.findUnique({
+          where: { id },
+          select: { id: true, employeeId: true, createdById: true },
+        });
+        if (!target) throw new NotFoundException("Appointment not found");
 
         await assertOwnedAccess({
           scope,
-          ownerId: existing.createdById,
+          ownerId: target.createdById,
           resource: "appointment",
           resourceId: id,
           action: "appointment.cancel.denied",
           audit: this.audit,
-          tx,
         });
 
-        await tx.$queryRaw`SELECT id FROM employees WHERE id = ${existing.employeeId} FOR UPDATE`;
+        await tx.$queryRaw`SELECT id FROM employees WHERE id = ${target.employeeId} FOR UPDATE`;
+
+        const existing = await tx.appointment.findUnique({ where: { id } });
+        if (!existing) throw new NotFoundException("Appointment not found");
 
         if (existing.status === AppointmentStatus.CANCELLED) {
           throw new ConflictException("Appointment already cancelled");
