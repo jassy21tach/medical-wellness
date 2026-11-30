@@ -2,6 +2,8 @@ import { NotFoundException } from "@nestjs/common";
 import { ClientsService } from "./clients.service";
 
 describe("ClientsService", () => {
+  const audit = { log: jest.fn().mockResolvedValue({}) } as never;
+
   it("creates client with trimmed email lowercased", async () => {
     const prisma = {
       client: {
@@ -12,7 +14,7 @@ describe("ClientsService", () => {
         update: jest.fn(),
       },
     };
-    const service = new ClientsService(prisma as never);
+    const service = new ClientsService(prisma as never, audit);
     await service.create({
       firstName: " Amina ",
       lastName: " Bennani ",
@@ -39,7 +41,7 @@ describe("ClientsService", () => {
         count: jest.fn().mockResolvedValue(1),
       },
     };
-    const service = new ClientsService(prisma as never);
+    const service = new ClientsService(prisma as never, audit);
     const result = await service.list("1", "20", "Amina");
     expect(result.data).toHaveLength(1);
     expect(prisma.client.findMany.mock.calls[0][0].where.OR).toEqual(
@@ -58,7 +60,7 @@ describe("ClientsService", () => {
     const prisma = {
       client: { findUnique: jest.fn().mockResolvedValue(null) },
     };
-    const service = new ClientsService(prisma as never);
+    const service = new ClientsService(prisma as never, audit);
     await expect(service.findOne("missing")).rejects.toBeInstanceOf(
       NotFoundException,
     );
@@ -71,7 +73,7 @@ describe("ClientsService", () => {
         update: jest.fn(),
       },
     };
-    const service = new ClientsService(prisma as never);
+    const service = new ClientsService(prisma as never, audit);
     await expect(
       service.update("missing", { firstName: "X" } as never),
     ).rejects.toBeInstanceOf(NotFoundException);

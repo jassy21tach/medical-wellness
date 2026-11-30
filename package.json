@@ -2,7 +2,6 @@
   "name": "medical-wellness-api",
   "version": "0.1.0",
   "private": true,
-  "description": "Medical Wellness backend MVP (NestJS + PostgreSQL + Prisma)",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=20"
@@ -16,6 +15,7 @@
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,test}/**/*.ts\" --fix",
     "test": "jest",
+    "test:concurrency": "ts-node --transpile-only test/concurrency.ts",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "prisma:generate": "prisma generate",
@@ -87,11 +87,5 @@
   "prisma": {
     "seed": "ts-node --transpile-only prisma/seed.ts"
   },
-  "allowScripts": {
-    "@prisma/client@6.19.3": true,
-    "@prisma/engines@6.19.3": true,
-    "@scarf/scarf@1.4.0": true,
-    "bcrypt@6.0.0": true,
-    "prisma@6.19.3": true
-  }
+  "allowScripts": {}
 }

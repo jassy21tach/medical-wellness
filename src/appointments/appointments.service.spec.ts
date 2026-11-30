@@ -1,11 +1,17 @@
-import { BadRequestException, ConflictException } from "@nestjs/common";
+﻿import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from "@nestjs/common";
 import { AppointmentStatus } from "@prisma/client";
 import { AppointmentsService } from "./appointments.service";
 import type { PrismaService } from "../prisma/prisma.service";
+import type { AuthenticatedUser } from "../common/decorators/current-user.decorator";
 
 function makePrisma(overrides: Record<string, unknown> = {}) {
   const mockTx = {
     $executeRaw: jest.fn().mockResolvedValue(1),
+    $queryRaw: jest.fn().mockResolvedValue([{ id: "e1" }]),
     client: { findUnique: jest.fn() },
     employee: { findUnique: jest.fn() },
     appointment: {
@@ -35,7 +41,35 @@ const EMPLOYEE_ID = "550e8400-e29b-41d4-a716-446655440001";
 const OTHER_EMPLOYEE_ID = "550e8400-e29b-41d4-a716-446655440002";
 const CREATOR_ID = "550e8400-e29b-41d4-a716-446655440003";
 
+type AppointmentPrismaMocks = {
+  appointment: {
+    findMany: jest.Mock;
+    count: jest.Mock;
+    findUnique: jest.Mock;
+  };
+};
+
+const prismaMocks = (prisma: PrismaService): AppointmentPrismaMocks =>
+  prisma as unknown as AppointmentPrismaMocks;
+
+const reception: AuthenticatedUser = {
+  sub: "reception-1",
+  email: "reception@example.local",
+  role: "RECEPTION",
+};
+const admin: AuthenticatedUser = {
+  sub: "admin-1",
+  email: "admin@example.local",
+  role: "ADMIN",
+};
+
 describe("AppointmentsService", () => {
+  const audit = { log: jest.fn().mockResolvedValue({}) };
+
+  beforeEach(() => {
+    audit.log.mockClear();
+  });
+
   it("creates an appointment with valid client and active employee", async () => {
     const { prisma, mockTx } = makePrisma();
     mockTx.client.findUnique.mockResolvedValue({ id: CLIENT_ID });
@@ -50,7 +84,7 @@ describe("AppointmentsService", () => {
       employeeId: EMPLOYEE_ID,
     });
 
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     const result = await service.create(
       {
         clientId: CLIENT_ID,
@@ -75,7 +109,7 @@ describe("AppointmentsService", () => {
 
   it("rejects invalid date range (end <= start)", async () => {
     const { prisma } = makePrisma();
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     await expect(
       service.create(
         {
@@ -97,7 +131,7 @@ describe("AppointmentsService", () => {
       id: EMPLOYEE_ID,
       active: true,
     });
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     await expect(
       service.create(
         {
@@ -116,7 +150,7 @@ describe("AppointmentsService", () => {
     const { prisma, mockTx } = makePrisma();
     mockTx.client.findUnique.mockResolvedValue({ id: CLIENT_ID });
     mockTx.employee.findUnique.mockResolvedValue(null);
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     await expect(
       service.create(
         {
@@ -138,7 +172,7 @@ describe("AppointmentsService", () => {
       id: EMPLOYEE_ID,
       active: false,
     });
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     await expect(
       service.create(
         {
@@ -166,7 +200,7 @@ describe("AppointmentsService", () => {
       endAt: new Date("2026-11-10T11:00:00Z"),
       status: "SCHEDULED",
     });
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     await expect(
       service.create(
         {
@@ -200,7 +234,7 @@ describe("AppointmentsService", () => {
     });
     mockTx.appointment.findFirst.mockResolvedValue(null);
     mockTx.appointment.create.mockResolvedValue({ id: "apt-2" });
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     const result = await service.create(
       {
         clientId: CLIENT_ID,
@@ -223,7 +257,7 @@ describe("AppointmentsService", () => {
     });
     mockTx.appointment.findFirst.mockResolvedValue(null);
     mockTx.appointment.create.mockResolvedValue({ id: "apt-3" });
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     const result = await service.create(
       {
         clientId: CLIENT_ID,
@@ -252,7 +286,7 @@ describe("AppointmentsService", () => {
       id: "apt-1",
       status: AppointmentStatus.CANCELLED,
     });
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     const result = await service.cancel("apt-1", "client unavailable");
     expect(result.status).toBe(AppointmentStatus.CANCELLED);
     expect(mockTx.appointment.update).toHaveBeenCalledWith(
@@ -270,7 +304,7 @@ describe("AppointmentsService", () => {
       status: AppointmentStatus.CANCELLED,
       notes: null,
     });
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     await expect(service.cancel("apt-1")).rejects.toBeInstanceOf(
       ConflictException,
     );
@@ -284,7 +318,7 @@ describe("AppointmentsService", () => {
       status: AppointmentStatus.COMPLETED,
       notes: null,
     });
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     await expect(service.cancel("apt-1")).rejects.toBeInstanceOf(
       ConflictException,
     );
@@ -309,7 +343,7 @@ describe("AppointmentsService", () => {
       id: "apt-1",
       startAt: new Date("2026-11-10T12:00:00Z"),
     });
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     const result = await service.update("apt-1", {
       startAt: "2026-11-10T12:00:00.000Z",
       endAt: "2026-11-10T13:00:00.000Z",
@@ -322,9 +356,150 @@ describe("AppointmentsService", () => {
 
   it("rejects update to CANCELLED via generic update (must use /cancel)", async () => {
     const { prisma } = makePrisma();
-    const service = new AppointmentsService(prisma);
+    const service = new AppointmentsService(prisma, audit as never);
     await expect(
       service.update("apt-1", { status: AppointmentStatus.CANCELLED } as never),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("audits a successful appointment creation", async () => {
+    const { prisma, mockTx } = makePrisma();
+    mockTx.client.findUnique.mockResolvedValue({ id: CLIENT_ID });
+    mockTx.employee.findUnique.mockResolvedValue({
+      id: EMPLOYEE_ID,
+      active: true,
+    });
+    mockTx.appointment.findFirst.mockResolvedValue(null);
+    mockTx.appointment.create.mockResolvedValue({
+      id: "apt-audit",
+      clientId: CLIENT_ID,
+      employeeId: EMPLOYEE_ID,
+      startAt: new Date("2026-11-10T10:00:00Z"),
+      endAt: new Date("2026-11-10T11:00:00Z"),
+      source: "PHONE",
+      status: AppointmentStatus.SCHEDULED,
+    });
+    const service = new AppointmentsService(prisma, audit as never);
+
+    await service.create(
+      {
+        clientId: CLIENT_ID,
+        employeeId: EMPLOYEE_ID,
+        startAt: "2026-11-10T10:00:00.000Z",
+        endAt: "2026-11-10T11:00:00.000Z",
+        source: "PHONE",
+      } as never,
+      reception.sub,
+      reception,
+    );
+
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "appointment.create",
+        outcome: "success",
+        resourceId: "apt-audit",
+      }),
+    );
+  });
+
+  it("filters reception lists to owned appointments and strips notes", async () => {
+    const { prisma } = makePrisma();
+    const prismaAny = prismaMocks(prisma);
+    prismaAny.appointment.findMany = jest
+      .fn()
+      .mockResolvedValue([
+        { id: "apt-1", notes: "private note", createdById: reception.sub },
+      ]);
+    prismaAny.appointment.count = jest.fn().mockResolvedValue(1);
+    const service = new AppointmentsService(prisma, audit as never);
+
+    const result = await service.list(undefined, undefined, {}, reception);
+    expect(prismaAny.appointment.findMany.mock.calls[0][0].where).toEqual({
+      createdById: reception.sub,
+    });
+    expect(result.data).toHaveLength(1);
+    expect(result.data[0]).not.toHaveProperty("notes");
+  });
+
+  it("keeps notes in admin appointment lists", async () => {
+    const { prisma } = makePrisma();
+    const prismaAny = prismaMocks(prisma);
+    prismaAny.appointment.findMany = jest
+      .fn()
+      .mockResolvedValue([{ id: "apt-1", notes: "private note" }]);
+    prismaAny.appointment.count = jest.fn().mockResolvedValue(1);
+    const service = new AppointmentsService(prisma, audit as never);
+
+    const result = await service.list(undefined, undefined, {}, admin);
+    expect(prismaAny.appointment.findMany.mock.calls[0][0].where).toEqual({});
+    expect(result.data[0]).toHaveProperty("notes", "private note");
+  });
+
+  it("hides another user's appointment from reception and logs the denial", async () => {
+    const { prisma } = makePrisma();
+    const prismaAny = prismaMocks(prisma);
+    prismaAny.appointment.findUnique = jest.fn().mockResolvedValue({
+      id: "apt-foreign",
+      createdById: "another-user",
+    });
+    const service = new AppointmentsService(prisma, audit as never);
+
+    await expect(
+      service.findOne("apt-foreign", reception),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "appointment.read.denied",
+        outcome: "denied",
+        resourceId: "apt-foreign",
+      }),
+    );
+  });
+
+  it("lets admin read another user's appointment", async () => {
+    const { prisma } = makePrisma();
+    const prismaAny = prismaMocks(prisma);
+    prismaAny.appointment.findUnique = jest.fn().mockResolvedValue({
+      id: "apt-foreign",
+      createdById: "another-user",
+    });
+    const service = new AppointmentsService(prisma, audit as never);
+    await expect(service.findOne("apt-foreign", admin)).resolves.toEqual({
+      id: "apt-foreign",
+      createdById: "another-user",
+    });
+  });
+
+  it("blocks reception from updating another user's appointment", async () => {
+    const { prisma, mockTx } = makePrisma();
+    mockTx.appointment.findUnique.mockResolvedValue({
+      id: "apt-foreign",
+      createdById: "another-user",
+      employeeId: EMPLOYEE_ID,
+      status: AppointmentStatus.SCHEDULED,
+    });
+    const service = new AppointmentsService(prisma, audit as never);
+
+    await expect(
+      service.update("apt-foreign", { notes: "changed" } as never, reception),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(mockTx.appointment.update).not.toHaveBeenCalled();
+  });
+
+  it("blocks reception from cancelling another user's appointment", async () => {
+    const { prisma, mockTx } = makePrisma();
+    mockTx.appointment.findUnique.mockResolvedValue({
+      id: "apt-foreign",
+      createdById: "another-user",
+      employeeId: EMPLOYEE_ID,
+      status: AppointmentStatus.SCHEDULED,
+      notes: null,
+    });
+    const service = new AppointmentsService(prisma, audit as never);
+
+    await expect(
+      service.cancel("apt-foreign", "reason", reception),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(mockTx.appointment.update).not.toHaveBeenCalled();
   });
 });

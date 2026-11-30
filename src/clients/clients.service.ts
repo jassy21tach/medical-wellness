@@ -2,15 +2,20 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { paginate, parsePagination } from "../common/utils/pagination";
+import type { AuthenticatedUser } from "../common/decorators/current-user.decorator";
+import { AuditService } from "../audit/audit.service";
 import { CreateClientDto } from "./dto/create-client.dto";
 import { UpdateClientDto } from "./dto/update-client.dto";
 
 @Injectable()
 export class ClientsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
-  async create(dto: CreateClientDto) {
-    return this.prisma.client.create({
+  async create(dto: CreateClientDto, actor?: AuthenticatedUser) {
+    const client = await this.prisma.client.create({
       data: {
         firstName: dto.firstName.trim(),
         lastName: dto.lastName.trim(),
@@ -18,6 +23,15 @@ export class ClientsService {
         email: dto.email?.trim().toLowerCase() || null,
       },
     });
+    await this.audit.log({
+      actor: actor ?? null,
+      action: "client.create",
+      resource: "client",
+      resourceId: client.id,
+      outcome: "success",
+      details: { phone: client.phone, email: client.email },
+    });
+    return client;
   }
 
   async list(pageRaw?: string, limitRaw?: string, searchRaw?: string) {
@@ -26,10 +40,10 @@ export class ClientsService {
     const where: Prisma.ClientWhereInput = search
       ? {
           OR: [
-            { firstName: { contains: search, mode: "insensitive" } },
-            { lastName: { contains: search, mode: "insensitive" } },
+            { firstName: { contains: search } },
+            { lastName: { contains: search } },
             { phone: { contains: search } },
-            { email: { contains: search, mode: "insensitive" } },
+            { email: { contains: search } },
           ],
         }
       : {};
@@ -55,7 +69,7 @@ export class ClientsService {
     return client;
   }
 
-  async update(id: string, dto: UpdateClientDto) {
+  async update(id: string, dto: UpdateClientDto, actor?: AuthenticatedUser) {
     const existing = await this.prisma.client.findUnique({ where: { id } });
     if (!existing) {
       throw new NotFoundException("Client not found");
@@ -67,6 +81,15 @@ export class ClientsService {
     if (dto.email !== undefined)
       data.email = dto.email?.trim().toLowerCase() || null;
 
-    return this.prisma.client.update({ where: { id }, data });
+    const client = await this.prisma.client.update({ where: { id }, data });
+    await this.audit.log({
+      actor: actor ?? null,
+      action: "client.update",
+      resource: "client",
+      resourceId: id,
+      outcome: "success",
+      details: { changes: Object.keys(dto) },
+    });
+    return client;
   }
 }

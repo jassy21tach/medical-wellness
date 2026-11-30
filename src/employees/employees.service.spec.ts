@@ -2,6 +2,8 @@ import { NotFoundException } from "@nestjs/common";
 import { EmployeesService } from "./employees.service";
 
 describe("EmployeesService", () => {
+  const audit = { log: jest.fn().mockResolvedValue({}) } as never;
+
   it("creates employee active by default", async () => {
     const prisma = {
       employee: {
@@ -12,7 +14,7 @@ describe("EmployeesService", () => {
         update: jest.fn(),
       },
     };
-    const service = new EmployeesService(prisma as never);
+    const service = new EmployeesService(prisma as never, audit);
     await service.create({ firstName: "Nadia", lastName: "Demo" } as never);
     expect(prisma.employee.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -28,7 +30,7 @@ describe("EmployeesService", () => {
         count: jest.fn().mockResolvedValue(0),
       },
     };
-    const service = new EmployeesService(prisma as never);
+    const service = new EmployeesService(prisma as never, audit);
     await service.list("true");
     expect(prisma.employee.findMany.mock.calls[0][0].where).toEqual({
       active: true,
@@ -39,7 +41,7 @@ describe("EmployeesService", () => {
     const prisma = {
       employee: { findUnique: jest.fn().mockResolvedValue(null) },
     };
-    const service = new EmployeesService(prisma as never);
+    const service = new EmployeesService(prisma as never, audit);
     await expect(service.findOne("missing")).rejects.toBeInstanceOf(
       NotFoundException,
     );
@@ -52,7 +54,7 @@ describe("EmployeesService", () => {
         update: jest.fn().mockResolvedValue({ id: "e1", active: false }),
       },
     };
-    const service = new EmployeesService(prisma as never);
+    const service = new EmployeesService(prisma as never, audit);
     const result = await service.update("e1", { active: false } as never);
     expect(result.active).toBe(false);
   });

@@ -15,24 +15,36 @@ import {
   ApiTags,
   ApiQuery,
 } from "@nestjs/swagger";
-import { RolesGuard } from "../auth/guards/roles.guard";
+import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { RequirePermissions } from "../common/decorators/permissions.decorator";
+import { PERMISSIONS } from "../common/permissions";
+import {
+  CurrentUser,
+  type AuthenticatedUser,
+} from "../common/decorators/current-user.decorator";
+
 import { CreateClientDto } from "./dto/create-client.dto";
 import { UpdateClientDto } from "./dto/update-client.dto";
 import { ClientsService } from "./clients.service";
 
 @ApiTags("Clients")
 @ApiBearerAuth()
-@UseGuards(RolesGuard)
+@UseGuards(PermissionsGuard)
+@RequirePermissions(PERMISSIONS.CLIENTS_READ)
 @Controller("clients")
 export class ClientsController {
   constructor(private readonly clientsService: ClientsService) {}
 
   @Post()
+  @RequirePermissions(PERMISSIONS.CLIENTS_WRITE)
   @ApiOperation({ summary: "Create client" })
   @ApiResponse({ status: 201, description: "Client created" })
   @ApiResponse({ status: 400, description: "Validation error" })
-  async create(@Body() dto: CreateClientDto) {
-    return this.clientsService.create(dto);
+  async create(
+    @Body() dto: CreateClientDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.clientsService.create(dto, user);
   }
 
   @Get()
@@ -63,10 +75,15 @@ export class ClientsController {
   }
 
   @Patch(":id")
+  @RequirePermissions(PERMISSIONS.CLIENTS_WRITE)
   @ApiOperation({ summary: "Update client" })
   @ApiResponse({ status: 200, description: "Client updated" })
   @ApiResponse({ status: 404, description: "Not found" })
-  async update(@Param("id") id: string, @Body() dto: UpdateClientDto) {
-    return this.clientsService.update(id, dto);
+  async update(
+    @Param("id") id: string,
+    @Body() dto: UpdateClientDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.clientsService.update(id, dto, user);
   }
 }

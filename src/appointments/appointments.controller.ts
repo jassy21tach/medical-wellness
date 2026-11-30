@@ -15,7 +15,10 @@ import {
   ApiTags,
   ApiQuery,
 } from "@nestjs/swagger";
-import { RolesGuard } from "../auth/guards/roles.guard";
+import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { RequirePermissions } from "../common/decorators/permissions.decorator";
+import { PERMISSIONS } from "../common/permissions";
+
 import {
   CurrentUser,
   type AuthenticatedUser,
@@ -28,12 +31,14 @@ import { AppointmentStatus } from "@prisma/client";
 
 @ApiTags("Appointments")
 @ApiBearerAuth()
-@UseGuards(RolesGuard)
+@UseGuards(PermissionsGuard)
+@RequirePermissions(PERMISSIONS.APPOINTMENTS_READ)
 @Controller("appointments")
 export class AppointmentsController {
   constructor(private readonly appointmentsService: AppointmentsService) {}
 
   @Post()
+  @RequirePermissions(PERMISSIONS.APPOINTMENTS_WRITE)
   @ApiOperation({ summary: "Create appointment" })
   @ApiResponse({ status: 201, description: "Appointment created" })
   @ApiResponse({
@@ -49,7 +54,7 @@ export class AppointmentsController {
     @Body() dto: CreateAppointmentDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.appointmentsService.create(dto, user.sub);
+    return this.appointmentsService.create(dto, user.sub, user);
   }
 
   @Get()
@@ -78,25 +83,35 @@ export class AppointmentsController {
     @Query("employeeId") employeeId?: string,
     @Query("clientId") clientId?: string,
     @Query("status") status?: AppointmentStatus,
+    @CurrentUser() user?: AuthenticatedUser,
   ) {
-    return this.appointmentsService.list(page, limit, {
-      from,
-      to,
-      employeeId,
-      clientId,
-      status,
-    });
+    return this.appointmentsService.list(
+      page,
+      limit,
+      {
+        from,
+        to,
+        employeeId,
+        clientId,
+        status,
+      },
+      user,
+    );
   }
 
   @Get(":id")
   @ApiOperation({ summary: "Get appointment by id" })
   @ApiResponse({ status: 200, description: "Appointment" })
   @ApiResponse({ status: 404, description: "Not found" })
-  async findOne(@Param("id") id: string) {
-    return this.appointmentsService.findOne(id);
+  async findOne(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.appointmentsService.findOne(id, user);
   }
 
   @Patch(":id")
+  @RequirePermissions(PERMISSIONS.APPOINTMENTS_WRITE)
   @ApiOperation({
     summary: "Update appointment (cancellation must use /cancel)",
   })
@@ -104,16 +119,25 @@ export class AppointmentsController {
   @ApiResponse({ status: 400, description: "Validation error" })
   @ApiResponse({ status: 409, description: "Overlap or already cancelled" })
   @ApiResponse({ status: 404, description: "Not found" })
-  async update(@Param("id") id: string, @Body() dto: UpdateAppointmentDto) {
-    return this.appointmentsService.update(id, dto);
+  async update(
+    @Param("id") id: string,
+    @Body() dto: UpdateAppointmentDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.appointmentsService.update(id, dto, user);
   }
 
   @Patch(":id/cancel")
+  @RequirePermissions(PERMISSIONS.APPOINTMENTS_WRITE)
   @ApiOperation({ summary: "Cancel appointment" })
   @ApiResponse({ status: 200, description: "Appointment cancelled" })
   @ApiResponse({ status: 409, description: "Already cancelled or completed" })
   @ApiResponse({ status: 404, description: "Not found" })
-  async cancel(@Param("id") id: string, @Body() body: CancelAppointmentDto) {
-    return this.appointmentsService.cancel(id, body?.reason);
+  async cancel(
+    @Param("id") id: string,
+    @Body() body: CancelAppointmentDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.appointmentsService.cancel(id, body?.reason, user);
   }
 }

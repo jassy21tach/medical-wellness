@@ -3,13 +3,14 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
 enum UserRole {
   ADMIN
   RECEPTION
+  ACCOUNTANT
 }
 
 enum AppointmentSource {
@@ -25,6 +26,19 @@ enum AppointmentStatus {
   CANCELLED
 }
 
+enum StockMovementType {
+  IN
+  OUT
+  ADJUSTMENT
+  COUNT
+}
+
+enum PurchaseStatus {
+  PENDING
+  RECEIVED
+  CANCELLED
+}
+
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
@@ -33,10 +47,11 @@ model User {
   lastName     String   @map("last_name")
   role         UserRole @default(RECEPTION)
   active       Boolean  @default(true)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt    DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
 
   appointmentsCreated Appointment[] @relation("AppointmentCreator")
+  auditLogs           AuditLog[]
 
   @@index([role])
   @@index([active])
@@ -49,8 +64,8 @@ model Client {
   lastName  String   @map("last_name")
   phone     String
   email     String?
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
 
   appointments Appointment[]
 
@@ -65,8 +80,8 @@ model Employee {
   firstName String   @map("first_name")
   lastName  String   @map("last_name")
   active    Boolean  @default(true)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
 
   appointments Appointment[]
 
@@ -80,13 +95,13 @@ model Appointment {
   clientId    String            @map("client_id")
   employeeId  String            @map("employee_id")
   createdById String            @map("created_by_id")
-  startAt     DateTime          @map("start_at") @db.Timestamptz(3)
-  endAt       DateTime          @map("end_at") @db.Timestamptz(3)
+  startAt     DateTime          @map("start_at") @db.DateTime(3)
+  endAt       DateTime          @map("end_at") @db.DateTime(3)
   source      AppointmentSource
   status      AppointmentStatus @default(SCHEDULED)
   notes       String?
-  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.DateTime(3)
 
   client    Client   @relation(fields: [clientId], references: [id], onDelete: Restrict)
   employee  Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
@@ -98,4 +113,109 @@ model Appointment {
   @@index([startAt])
   @@index([createdById])
   @@map("appointments")
+}
+
+model ProductCategory {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  products Product[]
+
+  @@map("product_categories")
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  sku         String   @unique
+  name        String
+  categoryId String   @map("category_id")
+  unit        String   @default("piece")
+  stock       Int      @default(0)
+  minStock   Int      @default(0)
+  active      Boolean  @default(true)
+  category    ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  stockMovements StockMovement[]
+  purchaseItems PurchaseItem[]
+
+  @@index([categoryId])
+  @@map("products")
+}
+
+model Supplier {
+  id        String   @id @default(uuid())
+  name      String
+  email     String?
+  phone     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  purchases Purchase[]
+
+  @@map("suppliers")
+}
+
+model Purchase {
+  id          String         @id @default(uuid())
+  supplierId String         @map("supplier_id")
+  status      PurchaseStatus @default(PENDING)
+  totalCost  Float?
+  createdById String        @map("created_by_id")
+  supplier    Supplier       @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  items       PurchaseItem[]
+  stockMovements StockMovement[]
+  createdAt   DateTime       @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.DateTime(3)
+
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id          String  @id @default(uuid())
+  purchaseId String  @map("purchase_id")
+  productId  String  @map("product_id")
+  quantity   Int
+  unitCost   Float
+  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@map("purchase_items")
+}
+
+model StockMovement {
+  id          String           @id @default(uuid())
+  productId  String           @map("product_id")
+  movementType StockMovementType
+  quantity   Int
+  reason     String?
+  reference  String?
+  createdById String        @map("created_by_id")
+  purchaseId String?
+  purchase   Purchase?        @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  product    Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  createdAt  DateTime        @default(now()) @map("created_at") @db.DateTime(3)
+
+  @@index([productId, createdAt])
+  @@map("stock_movements")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?  @map("actor_id")
+  actorRole  String?  @map("actor_role")
+  action     String
+  resource   String
+  resourceId String?  @map("resource_id")
+  outcome    String
+  details    String?  @db.Text
+  createdAt  DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([resource, resourceId])
+  @@index([createdAt])
+  @@map("audit_logs")
 }
